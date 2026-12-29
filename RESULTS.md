@@ -2,6 +2,8 @@
 
 2026-12-29 · 本轮已停止。仅汇总[归档版本 836917e](https://github.com/ShokouP/Sk-pyscf-rhf/tree/836917eae2ce96ed7c204acdc73a4a7bb1b90ca3)的记录，未重启分子计算、精度测试或计时。
 
+[目录索引](INDEX.md) · [七例 CSV](assets/benchmark.csv) · [同类公开实测对照](COMPARISONS.md)
+
 **同一台机器、同一数值目标下，七个可用输入各算一次的代表性总时间从 10.3857 秒降至 2.9845 秒，整程加速 3.48 倍，节时 71.3%。** 固定 PySCF 的直接 DF-MP2 实现，只替换 RHF，整程加速 3.13 倍。单独归因于张量算术几何评分的增益尚无法量化。
 
 ### English summary

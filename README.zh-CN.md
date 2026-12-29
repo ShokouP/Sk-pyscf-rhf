@@ -14,6 +14,7 @@
 |---|---|
 | 从分子坐标求能量 | [安装与运行](REPRODUCE.md) · [命令行入口](point.py) · [几何输入](series.json) |
 | 核对实测 | [图表与列名](assets/README.md) · [原始数据索引](results/README.md) · [数值核验](VALIDATION.md) |
+| 对比同类优化 | [CPU、对称性、GPU、积分近似分别能到什么水平](COMPARISONS.md) |
 | 读实现 | [RHF 流程](workflow.py) · [四中心内核](quartets.c) · [MP2 代码索引](post/README.md) |
 | 查边界 | [排除记录](TIMING-HISTORY.md) · [历史版本](editions/README.md) · [实验分支与证明编号](INDEX.md) |
 

@@ -16,6 +16,7 @@ Across seven eligible inputs, the sum of median times improved by **3.48×**. Ke
 |---|---|
 | Try the solver | [Quick start](#try-the-two-geometries) · [Installation and XYZ inputs](REPRODUCE.md) |
 | Check the numbers | [Figure and CSV](assets/README.md) · [Raw data](results/README.md) · [Numerical validation](VALIDATION.md) |
+| Compare published speedups | [CPU RHF, symmetry, GPU and integral approximations](COMPARISONS.md) |
 | Read the code | [RHF workflow](workflow.py) · [Four-center kernel](quartets.c) · [DF-MP2 modules](post/README.md) |
 | Understand the limits | [Mathematics](METHOD.md) · [Timing exclusions](TIMING-HISTORY.md) · [Archived sources](editions/README.md) |
 

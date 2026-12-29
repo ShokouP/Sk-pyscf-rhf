@@ -7,6 +7,7 @@
 | I want to… | Open first | Then inspect |
 |---|---|---|
 | See all seven timings · 看整程加速 | [CSV](assets/benchmark.csv) | [Timing archive](results/main.json) · [Exclusions](TIMING-HISTORY.md) |
+| Compare other published results · 看同类优化 | [COMPARISONS.md](COMPARISONS.md) | [Our limits and measurement boundaries](RESULTS.md) |
 | Understand numerical agreement · 核对精度 | [Ten cases](VALIDATION.md) | [Raw checks](results/validation.json) · [Validation code](validate.py) |
 | Compute a molecule · 从坐标求能量 | [Build and run](REPRODUCE.md) | [CLI](point.py) · [Example geometries](series.json) |
 | Separate RHF and MP2 · 分清节时来源 | [Four-arm protocol](PROTOCOL.md) | [Attribution](RESULTS.md) · [Post-HF code](post/README.md) |
