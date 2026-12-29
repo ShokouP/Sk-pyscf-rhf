@@ -8,7 +8,9 @@
 
 All [ten molecular checks](VALIDATION.md) passed against ordinary four-center PySCF on the original coordinates. The largest absolute discrepancy in RHF, MP2, either spin component or their combined energy was $2.28\times10^{-11}$ Hartree. The full rotation and compact implementations matched the hand counts. Use `--check` for independent validation of an input.
 
-On an Intel Core Ultra 9 275HX, logical CPU 4, one thread, the sum of ten whole-calculation medians fell from **21.456 s to 4.570 s**. Replacing only the RHF stage and keeping the direct PySCF correlation step gave 5.063 s. The full route was faster in all 80 paired slots. The workload includes related geometries and does not represent the distribution of arbitrary molecular jobs.
+**Timing qualification.** An unrelated GPU process started at 06:48:13 UTC during the last three cases in the first panel. The original guard missed this launcher. Twenty paired slots overlapped that process. The initial ten-case 4.70× aggregate is provisional and is excluded from the clean result pending a replacement run. The seven earlier cases and the independent energy validation predate this overlap.
+
+The following measurements completed before that process started. They used an Intel Core Ultra 9 275HX, logical CPU 4, one thread. The workload includes related geometries and does not represent the distribution of arbitrary molecular jobs.
 
 | Input | Native RHF, ms | Reduced RHF, ms | Native total, ms | Full total, ms | Overall ratio |
 |---|---:|---:|---:|---:|---:|
@@ -16,9 +18,8 @@ On an Intel Core Ultra 9 275HX, logical CPU 4, one thread, the sum of ten whole-
 | Benzene, DZ | 1,959.44 | 177.98 | 2,121.72 | 211.39 | 10.04× |
 | Reoriented benzene, DZ | 2,014.97 | 221.79 | 2,179.89 | 265.86 | 8.20× |
 | Displaced H on benzene, DZ | 3,138.07 | 1,957.61 | 3,303.74 | 2,115.56 | 1.56× |
-| Ethane 30°, TZ | 3,364.38 | 649.80 | 3,490.71 | 710.59 | 4.91× |
 
-[All 448 timed calls](results/main.json) include molecule setup, SCF and post-HF work. A separate interrupted block was retained and excluded. The comparison resumed on the same CPU with a fresh warm-up. DZ and TZ mean cc-pVDZ and cc-pVTZ. The RI auxiliary set is used in MP2 only. Run `python -B audit.py --csv` for the complete comparison.
+[All 448 initial timed calls](results/main.json) include molecule setup, SCF and post-HF work. The affected records are ethane00 zero-based rounds 4–7 and all rounds of ethane30 and ethane60. A separate interrupted block was retained and excluded. The comparison resumed on the same CPU with a fresh warm-up. DZ and TZ mean cc-pVDZ and cc-pVTZ. The RI auxiliary set is used in MP2 only. Run `python -B audit.py --csv` for recorded values, including the qualified rows.
 
 ## Quick start
 
@@ -51,6 +52,6 @@ The method assumes a conventional real closed-shell solution. It can lose time o
 
 ## 中文入口
 
-同一台 CPU 固定单核，十个输入各计一次的全程中位数之和从 21.456 秒降至 4.570 秒，快 4.70 倍。仅替换 RHF、保留原生相关能步骤时为 5.063 秒。双 ζ 苯全程快 10.04 倍，偏移一颗氢后快 1.56 倍。结果只覆盖所列构型和基组。详见[原始计时](results/main.json)与[原坐标核验](VALIDATION.md)。
+首批十例中，另一个 GPU 作业与三组乙烷的 20 个配对轮次重叠，原占用检查未识别该启动器。十例合计 4.70 倍暂作为初测值保留，等待重测。七个更早完成的例子中，双 ζ 苯全程快 10.04 倍，偏移一颗氢后快 1.56 倍。数据只覆盖所列构型和基组。详见[原始计时](results/main.json)与[原坐标核验](VALIDATION.md)。
 
 本项目在常规四中心 RHF 自洽阶段复用同一张库仑与交换合并表，另可计算 DF-MP2 相关能。每次从输入坐标重新建表。点群只能在几何、基组和密度都兼容时使用。公开的[数学推导](METHOD.md)区分了精确算术的等价式、投影张量的几何代价和实际运行时间。请用[复算命令](REPRODUCE.md)在自己的机器上比较。原创成果采用 [CC BY 4.0](NOTICE.md)。
