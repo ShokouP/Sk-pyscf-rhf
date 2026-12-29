@@ -6,7 +6,7 @@
 
 ## Verification status
 
-This initial source snapshot includes the derivation, evaluation protocol, fixed geometries, C kernels and comparison programs. The signed subgroup algorithm has been exercised on small molecules. Validation of the complete two-stage rotation implementation and controlled end-to-end timings are pending. This snapshot makes no performance claim. Use `--check` for independent validation of an input.
+All [ten molecular checks](VALIDATION.md) passed against ordinary four-center PySCF on the original coordinates. The largest absolute discrepancy in RHF, MP2, either spin component or their combined energy was $2.28\times10^{-11}$ Hartree. The full rotation and compact implementations matched the hand counts. Controlled timings are being measured separately. Use `--check` for independent validation of an input.
 
 ## Quick start
 
