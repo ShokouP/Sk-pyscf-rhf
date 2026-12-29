@@ -12,12 +12,19 @@ All [ten molecular checks](VALIDATION.md) passed against ordinary four-center Py
 
 The following measurements completed before that process started. They used an Intel Core Ultra 9 275HX, logical CPU 4, one thread. The workload includes related geometries and does not represent the distribution of arbitrary molecular jobs.
 
-| Input | Native RHF, ms | Reduced RHF, ms | Native total, ms | Full total, ms | Overall ratio |
-|---|---:|---:|---:|---:|---:|
-| Water, DZ | 32.99 | 28.44 | 36.22 | 31.62 | 1.15× |
-| Benzene, DZ | 1,959.44 | 177.98 | 2,121.72 | 211.39 | 10.04× |
-| Reoriented benzene, DZ | 2,014.97 | 221.79 | 2,179.89 | 265.86 | 8.20× |
-| Displaced H on benzene, DZ | 3,138.07 | 1,957.61 | 3,303.74 | 2,115.56 | 1.56× |
+All times in milliseconds. RHF columns are the SCF portions of the native and full arms, including setup. The next four columns are **total** times. Native and New RHF + direct use the same PySCF correlation step. Old and Full use the project's adaptive correlation dispatcher, whose choice can change after reorientation. The ratio divides Native by Full.
+
+| Input | Native RHF | Reduced RHF | Native | New RHF + direct | Old | Full | Ratio |
+|---|---:|---:|---:|---:|---:|---:|---:|
+| Water, DZ | 32.993 | 28.439 | 36.216 | 31.485 | 36.293 | 31.617 | 1.145× |
+| Methane, DZ | 44.244 | 31.502 | 48.768 | 36.157 | 48.988 | 35.998 | 1.355× |
+| Flat C4H8 ring, DZ | 1215.245 | 104.097 | 1299.636 | 181.478 | 1245.071 | 135.904 | 9.563× |
+| Ethylene, TZ | 1333.009 | 166.315 | 1395.692 | 217.154 | 1376.017 | 188.187 | 7.417× |
+| Benzene, DZ | 1959.440 | 177.980 | 2121.723 | 333.234 | 1997.350 | 211.386 | 10.037× |
+| Reoriented benzene, DZ | 2014.974 | 221.785 | 2179.888 | 374.390 | 2062.507 | 265.859 | 8.199× |
+| Displaced H on benzene, DZ | 3138.066 | 1957.610 | 3303.737 | 2143.570 | 3295.187 | 2115.563 | 1.562× |
+
+For benzene the median fell from 2121.723 to 333.234 ms with the direct post-HF step held fixed. Allowing the adaptive correlation step brought it to 211.386 ms. The RHF change therefore accounts for most of this example's time saving. The displaced-H input shows the limit of whole-molecule symmetry. All 692,076 shell quartets are evaluated there, compared with 61,000 in the ideal geometry. These are distinct numerical inputs. Even the native reference takes longer in the displaced geometry.
 
 [All 448 initial timed calls](results/main.json) include molecule setup, SCF and post-HF work. The affected records are ethane00 zero-based rounds 4–7 and all rounds of ethane30 and ethane60. A separate interrupted block was retained and excluded. The comparison resumed on the same CPU with a fresh warm-up. DZ and TZ mean cc-pVDZ and cc-pVTZ. The RI auxiliary set is used in MP2 only. Run `python -B audit.py --csv` for recorded values, including the qualified rows.
 
@@ -46,7 +53,9 @@ The method assumes a conventional real closed-shell solution. It can lose time o
 
 ## Work and storage predictions
 
-**Follow-up in progress.** [Partial shell reuse](FRAGMENTS.md) searches for congruent quartets even when the molecular density lacks symmetry. It retains every symmetric density coordinate and the original nuclear potential. The [selection](fragment.py) and [separate count](count_certificate.py) use two combinatorial formulas. This is an experimental path whose acceptance requires numerical checks and matched timings. The [timing history](TIMING-HISTORY.md) describes records excluded from the performance comparison.
+**Follow-up in progress.** The three extensions below have separate validation and timing protocols. The seven-case measurements above use none of them. See the [timing history](TIMING-HISTORY.md) for excluded data.
+
+[Partial shell reuse](FRAGMENTS.md) searches for congruent quartets even when the molecular density lacks symmetry. It retains every symmetric density coordinate and the original nuclear potential. The [selection](fragment.py) and [separate count](count_certificate.py) use two combinatorial formulas.
 
 [A shell-query bound](SHELL-BOUND.md) characterizes the minimum number of whole shell blocks that a universal exact builder must read when it knows only the group, permutation symmetries and positive semidefiniteness. Gaussian recurrences, approximations and extra physical information fall outside this model.
 
