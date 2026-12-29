@@ -10,7 +10,11 @@ An unrelated GPU process began at 06:48:13, after our second batch had started. 
 - In the [first panel](results/main.json), ethane00 rounds 4–7 (zero-based) and all rounds of ethane30 and ethane60 overlapped the later process. All three ethane inputs are excluded in their entirety, including the four earlier non-overlapping slots. This avoids choosing individual times after observing them.
 - The [first S66 panel](results/s66.json) overlapped the process and is excluded in full. The incomplete ablation is not part of any reported estimate. The original [validation records](results/validation.json) predate the later job. The core calculation does not use a GPU.
 
-## Replacement policy
+## Status at close
+
+The replacement runs were not completed. The [final report](RESULTS.md) uses just the seven eligible main inputs. The ten-case 4.70× aggregate remains withdrawn. No S66 timings enter the performance claim.
+
+## Replacement policy specified before the stop
 
 Repeat all three ethane cases, all five S66 systems including validation, and the ablation from the beginning. Use the same CPU, affinity, binary hashes, software versions, precision and thresholds. The stricter host guard is external to each timed region. Before each molecular job it checks for unrecognized Python workers and GPU contexts, in addition to the block checks. The host operator identifies pre-existing idle services and desktop contexts. Hardware checks cannot certify the absence of all operating-system activity between samples.
 

@@ -2,13 +2,15 @@
 
 [CC BY 4.0](LICENSE) · [Attribution and data](NOTICE.md) · [Reproduce](REPRODUCE.md) · [Comparison protocol](PROTOCOL.md) · [Derivation in Chinese](METHOD.md)
 
+**[Final results and attribution · 本轮结果与贡献归属](RESULTS.md)** — Seven eligible cases took **10.3857 s → 2.9845 s (3.48×)** by the sum of per-case medians. With the direct PySCF MP2 implementation held fixed, the end-to-end ratio was **3.13×**. The geometric score has no separately established timing gain.
+
 **Conventional four-center RHF with a reusable two-electron operator.** For a fixed molecule, each SCF update needs $J(D)-K(D)/2$. This research implementation combines the three index pairings into a symmetric matrix once. During SCF, one packed matrix–vector product and small symmetry transformations recover the two-electron potential. Canonical density-fitted MP2 is available as a second stage. RHF uses the original four-center integrals.
 
 ## Measured on one CPU core
 
 All [ten molecular checks](VALIDATION.md) passed against ordinary four-center PySCF on the original coordinates. The largest absolute discrepancy in RHF, MP2, either spin component or their combined energy was $2.28\times10^{-11}$ Hartree. The full rotation and compact implementations matched the hand counts. Use `--check` for independent validation of an input.
 
-**Timing qualification.** An unrelated GPU process started at 06:48:13 UTC during the last three cases in the first panel. The original guard missed this launcher. Twenty paired slots overlapped that process. The initial ten-case 4.70× aggregate is provisional and is excluded from the clean result pending a replacement run. The seven earlier cases and the independent energy validation predate this overlap.
+**Timing qualification.** An unrelated GPU process started at 06:48:13 UTC during the last three cases in the first panel. The original guard missed this launcher. Twenty paired slots overlapped that process. The initial ten-case 4.70× aggregate has been withdrawn. The seven earlier cases and the independent energy validation predate this overlap. No replacement measurements were completed before the study stopped.
 
 The following measurements completed before that process started. They used an Intel Core Ultra 9 275HX, logical CPU 4, one thread. The workload includes related geometries and does not represent the distribution of arbitrary molecular jobs.
 
@@ -53,7 +55,7 @@ The method assumes a conventional real closed-shell solution. It can lose time o
 
 ## Work and storage predictions
 
-**Follow-up in progress.** The three extensions below have separate validation and timing protocols. The seven-case measurements above use none of them. See the [timing history](TIMING-HISTORY.md) for excluded data.
+**Experimental extensions.** The three extensions below have separate validation and timing protocols. Their numerical and timing campaigns were incomplete when work stopped. The seven-case measurements above use none of them. See the [timing history](TIMING-HISTORY.md) for excluded data.
 
 [Partial shell reuse](FRAGMENTS.md) searches for congruent quartets even when the molecular density lacks symmetry. It retains every symmetric density coordinate and the original nuclear potential. The [selection](fragment.py) and [separate count](count_certificate.py) use two combinatorial formulas.
 
@@ -67,6 +69,6 @@ A separate [fixed-centre scan](PREFIX.md) uses an exact contiguous block of unch
 
 ## 中文入口
 
-首批十例中，另一个 GPU 作业与三组乙烷的 20 个配对轮次重叠，原占用检查未识别该启动器。十例合计 4.70 倍暂作为初测值保留，等待重测。七个更早完成的例子中，双 ζ 苯全程快 10.04 倍，偏移一颗氢后快 1.56 倍。数据只覆盖所列构型和基组。详见[原始计时](results/main.json)与[原坐标核验](VALIDATION.md)。
+七个有效输入按各例中位数求和，整程用时从 10.3857 秒降至 2.9845 秒，加速 **3.48 倍**。固定 PySCF 的直接 MP2 步骤，只换 RHF，整程加速 **3.13 倍**。理想苯加速 10.04 倍，偏移一颗氢后加速 1.56 倍。张量算术几何评分的独立净收益尚未量化。另一个 GPU 作业与三种乙烷构象的 20 个配对轮次重叠，原十例合计 4.70 倍已撤出。本轮已停止，详见[结果与贡献归属](RESULTS.md)、[原始计时](results/main.json)与[原坐标核验](VALIDATION.md)。
 
 本项目在常规四中心 RHF 自洽阶段复用同一张库仑与交换合并表，另可计算 DF-MP2 相关能。每次从输入坐标重新建表。点群只能在几何、基组和密度都兼容时使用。公开的[数学推导](METHOD.md)区分了精确算术的等价式、投影张量的几何代价和实际运行时间。请用[复算命令](REPRODUCE.md)在自己的机器上比较。原创成果采用 [CC BY 4.0](NOTICE.md)。
