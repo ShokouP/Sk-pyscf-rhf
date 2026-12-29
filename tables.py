@@ -37,6 +37,7 @@ def main():
     p.add_argument("--compact",default="fused")
     p.add_argument("--s66",default="clean_s66")
     p.add_argument("--partial",default="partial")
+    p.add_argument("--scan",default="prefix")
     a=p.parse_args()
     data,notes=gather()
     x=read(a.main)
@@ -194,10 +195,33 @@ def main():
     print(f'The matrix check used four arbitrary symmetric densities per warm-up. The negative control on tilted water '
           f'fell back with the reason `{neg["row"]["fragment_fallback"]}`. Its largest energy difference was '
           f'{max(neg["error"].values()):.3g} Hartree.\n')
+    print("## Three-point scans with fixed centres\n")
+    print(f"[Records](results/{a.scan}.json) · [Construction, inputs and limits](PREFIX.md). "
+          "Each invocation includes three new molecules, all SCF solutions from MINAO and all direct correlation work. "
+          "Fresh recalculates the packed map. Carry ERI retains raw integrals for PySCF. Carry map retains the same fixed block in the RHF operator. "
+          "Every method starts with an empty cache. These are separate from the single-point comparisons.\n")
+    lines=[];changes=[]
+    for name,b,z in summarize(data,a.scan):
+        u,h,e,m=[z[x] for x in ("native","fresh","carry_eri","carry_map")]
+        w=b["warm"][0]["rows"]
+        lines.append([name,w[0]["fixed"],len(w[0]["order"]),m["all_shells"],m["shell_calls"],
+                     *[ms(q["all_ms"]) for q in (u,h,e,m)],ratio(u["all_ms"],m["all_ms"]),
+                     ratio(h["all_ms"],m["all_ms"]),ratio(e["all_ms"],m["all_ms"]),f'{m["wins"]}/{m["pairs"]}'])
+        for j,s in enumerate(b["steps"]):
+            if not j:continue
+            changes.append([name,s,f'{w[0]["differences"][j]["total"]*1000:.7f}',
+                     f'{w[-1]["differences"][j]["total"]*1000:.7f}',
+                     f'{max(max(q["delta_error"][j].values()) for v in b["rounds"] for q in v["rows"]):.3g}',
+                     f'{max(q["rows"][j]["residual"]["grad"] for v in b["warm"] for q in v["rows"]):.3g}'])
+    table(["Case","Fixed","Atoms","Fresh calls","Retained route calls","Native","Fresh","Carry ERI","Carry map",
+           "Native / map","Fresh / map","ERI / map","Wins"],lines)
+    print("Energy changes from the first geometry in millihartree. Error covers all five changes at the same point over all arms and rounds in Hartree. "
+          "The gradient is the largest full orbital residual from the validation at this point. Displacements are in Å relative to the input geometry.\n")
+    table(["Case","Position","Native mHa","Carry map mHa","Error","Gradient"],changes)
     print("## Audit trail\n")
     for message in notes:print("- "+message)
     print("The original three ethane measurements and the first five S66 measurements overlapped with an unrelated GPU process. They are marked exclude_overlap by the audit and are omitted throughout these tables. See [timing history](TIMING-HISTORY.md).\n")
-    for f in (a.main,a.replace,a.parts,a.compact,a.s66,a.partial):
+    for f in (a.main,a.replace,a.parts,a.compact,a.s66,a.partial,a.scan):
         r=read(f)
         print(f'- [{f}](results/{f}.json) ran in {len(r["sessions"])} process session(s) with {len(r["interrupted"])} interrupted block(s) excluded by the resource rule.')
     print("\nAll figures below the level of the printed digits are available in the JSON files. Use \x60python -B audit.py --csv\x60 for the per-method values.")

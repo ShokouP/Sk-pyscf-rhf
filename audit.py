@@ -102,7 +102,7 @@ def verify_point(row):
                       z["overlap_map_bytes"]==z["packed_bytes"]+m["map_bytes"] and
                       max(z["projector_inf"],z["orth_inf"])<=2e-11,"sparse congruence")
     elif not row["fallback"]:
-        check(row["method"] in ("native","old"),"unexpected solver")
+        check(row["method"] in ("native","old") or (row["method"]=="carry_eri" and "raw" in d),"unexpected solver")
     return int(row["fallback"] is not None)
 def errors(row,ref):
     return {k:abs(row[k]-ref[k]) for k in KEYS}
@@ -195,12 +195,85 @@ def verify_triple(v,ref,gtol):
     check(ok==v["ok"],"quality flag")
     return e
 
+def verify_scan(v,ref,gtol,checked):
+    arm=v["method"];rows=v["rows"]
+    check(v["checked"]==checked and len(rows)==len(ref["rows"])==3 and
+          v["order"]==ref["order"] and v["fixed"]==ref["fixed"],"scan frames")
+    pe=[errors(a,b) for a,b in zip(rows,ref["rows"])]
+    de=[errors(a,b) for a,b in zip(v["differences"],ref["differences"])]
+    worst=max(max(x.values()) for x in pe+de)
+    check(pe==v["error"] and de==v["delta_error"] and worst==v["max_error"] and
+          worst<=LIMIT and v["ok"],"scan accuracy")
+    check(v["wall"]>=sum(r["wall"] for r in rows),"whole-scan timing")
+    def packed(n):return n*(n+1)//2
+    for j,r in enumerate(rows):
+        verify_point(r)
+        check(r["method"]==arm and not r["fallback"] and
+              v["differences"][j]=={k:r[k]-rows[0][k] for k in KEYS},"change from first frame")
+        if checked:
+            check(gates(r,gtol) and (arm=="native" or
+                    r["residual"]["matrix_error"]<=3e-11),"new full Fock check")
+        if arm=="native":continue
+        m=r["detail"]["raw" if arm=="carry_eri" else "map"]
+        reuse=j>0 and arm!="fresh"
+        count=packed(packed(m["shells"]))
+        retained=packed(packed(m["fixed_shells"])) if reuse else 0
+        check(m["raw"]==(arm=="carry_eri") and m["keep"]==reuse and m["expanded"]==count and
+              m["calls"]==count-retained and m["map_bytes"]==8*packed(packed(r["nao"])) and
+              m["retained_entries"]==(packed(packed(m["fixed_ao"])) if reuse else 0),"scan reuse")
+        if j==0:fixed=m["fixed_trace"]
+        else:check(m["fixed_trace"]==fixed,"changed prefix trace")
+    return worst
+
+def scan_report(file,data):
+    summaries=[]
+    cfg=data["config"]
+    methods=("native","fresh","carry_eri","carry_map")
+    for name,b in data["cases"].items():
+        block=b["rounds"];warm=b["warm"]
+        refs={w["session"]:w["rows"][0] for w in warm}
+        for w in warm:
+            check(tuple(t["method"] for t in w["rows"])==methods,"scan warm-up")
+            for v in w["rows"]:verify_scan(v,w["rows"][0],cfg["gtol"],True)
+        check(len(block)==len(methods),"scan rounds")
+        timed={m:[] for m in methods}
+        for j,t in enumerate(block):
+            check(t["ordinal"]==j and t["order"]==[r["method"] for r in t["rows"]]
+                  and sorted(t["order"])==sorted(methods),"scan order")
+            for k in ("before","after"):
+                a=t[k]
+                check(a["free_MiB"]>=2300 and all(x[1]<=1450 for x in a["gpu"] or [])
+                      and (file!="prefix" or a["strict"]),"scan isolation")
+            for v in t["rows"]:
+                verify_scan(v,refs[t["session"]],cfg["gtol"],False)
+                timed[v["method"]].append(v)
+        for arm,vs in timed.items():
+            check(sorted(t["order"].index(arm) for t in block)==list(range(len(methods))),"balanced scans")
+            def times(m,k="wall"):
+                return [v[k] if k=="wall" else sum(r[k] for r in v["rows"]) for v in timed[m]]
+            nt,ct=times("native"),times(arm)
+            nh,ch=times("native","hf_time"),times(arm,"hf_time")
+            ratios=[a/b for a,b in zip(nt,ct)]
+            u=vs[0]["rows"][0]
+            ops=[r["detail"].get("map",r["detail"].get("raw")) for r in vs[0]["rows"]]
+            summaries.append(dict(file=file,case=name,status="measured",basis=u["basis"],n=u["nao"],
+                  arm=arm,base="native",pairs=len(block),calls=len(block),hf_ms=median(ch)*1000,
+                  post_ms=median(times(arm,"post_time"))*1000,all_ms=median(ct)*1000,dimer_ms=None,
+                  speed=median(nt)/median(ct),hf_speed=median(nh)/median(ch),
+                  wins=sum(y>1 for y in ratios),min_speed=min(ratios),max_speed=max(ratios),
+                  max_err=max(v["max_error"] for v in vs),fallback=0,group=None,dim=None,
+                  map_dim=ops[0]["dimension"] if ops[0] else None,
+                  shell_calls=sum(m["calls"] for m in ops) if ops[0] else None,
+                  all_shells=sum(m["expanded"] for m in ops) if ops[0] else None,first_total=u["total"]))
+    return summaries
+
 def report(file,data):
     for m in data["sessions"]:verify_meta(m)
     master=data["sessions"][0]
     for m in data["sessions"][1:]:
         check(all(m[k]==x for k,x in master.items() if k!="start"),"platform changed")
     cfg=data["config"]
+    if cfg.get("panel")=="prefix":return scan_report(file,data)
     triple="rounds" in cfg
     partial="rejection" in data
     if partial:

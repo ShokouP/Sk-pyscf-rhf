@@ -4,7 +4,7 @@ import os,shutil,subprocess,psutil
 ROOT=Path(__file__).resolve().parent
 WORK=ROOT/"work"
 def main(name="fragment"):
-    if name not in ("fragment","fused"):raise ValueError(name)
+    if name not in ("fragment","fused","prefix"):raise ValueError(name)
     WORK.mkdir(exist_ok=True)
     if hasattr(psutil.Process(),"cpu_affinity"):
         proc=psutil.Process();cpus=proc.cpu_affinity()
@@ -23,5 +23,8 @@ def main(name="fragment"):
 if __name__=="__main__":
     import argparse
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--fused",action="store_true",help="build direct compact assembly")
-    main("fused" if parser.parse_args().fused else "fragment")
+    group=parser.add_mutually_exclusive_group()
+    group.add_argument("--fused",action="store_true",help="build direct compact assembly")
+    group.add_argument("--prefix",action="store_true",help="build fixed-centre scan support")
+    args=parser.parse_args()
+    main("fused" if args.fused else "prefix" if args.prefix else "fragment")

@@ -96,3 +96,13 @@ python -B build_fragment.py --fused
 python -B fused.py --example benzene --max-map-mb 1 --check --core 4
 python -B fused_measure.py repeat_fused --core 4
 ```
+
+### Constrained scans
+
+The [three-frame protocol](PREFIX.md) compares four ways of handling the same fixed nuclei, using fresh electronic solutions throughout. The driver accepts an ordered list of XYZ files with the same elements in the same order. It detects stationary atoms by equality of coordinates.
+
+```sh
+python -B build_fragment.py --prefix
+python -B prefix.py --example donor_H --check --core 4
+python -B prefix_measure.py repeat_prefix --core 4
+```
