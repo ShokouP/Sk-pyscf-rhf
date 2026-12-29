@@ -19,7 +19,7 @@ from energy import evaluate,load_xyz
 from frame import align
 
 SERIES=json.loads((ROOT/"series.json").read_text(encoding="utf8"))
-METHODS=("native","old","plain","axis","order","size","atg","full","largest","canonical")
+METHODS=("native","old","plain","axis","order","size","atg","full","largest","canonical","compact")
 FIELDS=("rhf","corr","os","ss","total")
 def init(core=None):
     lib.num_threads(1)
@@ -63,17 +63,25 @@ def single(m,mode,gtol,limit,detail,do_align=True):
     t=perf_counter()
     b=m;rot=None
     if mode!="native":
-        local={"full":"atg","largest":"order"}.get(mode,mode)
+        local={"full":"atg","largest":"order","compact":"atg"}.get(mode,mode)
         b,rot,g,report=select(m,local,do_align)
         outer=None
-        if mode in ("full","largest"):
+        if mode in ("full","largest","compact"):
             try:
-                outer=quotient(b,g,metric=mode=="full")
+                outer=quotient(b,g,metric=mode!="largest")
                 report.update(outer=outer.info)
             except Reject as e:
                 report.update(local_reason=str(e))
         detail.update(report,selection=perf_counter()-t)
         op=Map(b,g,limit=limit,outer=outer)
+        if mode=="compact" and outer is not None:
+            from compact import Compact
+            try:
+                r=outer.info["dimension"]
+                if op.ap.nbytes+4*r*(r+1)>limit:raise Reject("two concurrent maps exceed byte budget")
+                op=Compact(op)
+                outer=None
+            except Reject as e:detail.update(compact_reason=str(e))
         detail["map"]=op.info
     mf=scf_object(b,gtol)
     if mode!="native":mf.get_veff=op.veff

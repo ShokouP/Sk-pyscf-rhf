@@ -31,6 +31,10 @@ The last command reads your own single-frame XYZ in Å. Energies are in Hartree.
 
 The method assumes a conventional real closed-shell solution. It can lose time on small inputs. A low-symmetry packed map still requires quartic storage in the worst case. Symmetry residuals, fallback and memory limits matter. No experimental or complete-basis accuracy claim is made. Earlier approaches to symmetry, representative integral lists and PK matrices are credited in [METHOD.md](METHOD.md).
 
+## Work and storage predictions
+
+[Hand counts](COUNTS.md) give 692,076 permutationally unique shell quartets for benzene/cc-pVDZ, 176,492 under the signed subgroup and 61,000 under the full group. The invariant symmetric density dimension drops from 1,074 to 392. An experimental `--method compact` arm changes the stored operator by a sparse congruence and targets a final matrix size of 616,224 bytes in this example. These counts are conditional on the accepted group and are separate from runtime measurements. See [R9 and R10](METHOD.md) for the storage construction and a trace-based estimate of the effect of projection at a fixed density.
+
 ## 中文入口
 
 本项目在常规四中心 RHF 自洽阶段复用同一张库仑与交换合并表，另可计算 DF-MP2 相关能。每次从输入坐标重新建表。点群只能在几何、基组和密度都兼容时使用。公开的[数学推导](METHOD.md)区分了精确算术的等价式、投影张量的几何代价和实际运行时间。请用[复算命令](REPRODUCE.md)在自己的机器上比较。原创成果采用 [CC BY 4.0](NOTICE.md)。

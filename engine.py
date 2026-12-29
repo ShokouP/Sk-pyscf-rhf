@@ -11,8 +11,8 @@ ROOT=Path(__file__).resolve().parent
 WORK=ROOT/"work"
 ptr,I=ct.c_void_p,ct.c_int
 _LIB=ct.CDLL(str(WORK/("quartets.dll" if os.name=="nt" else "quartets.so")))
-_build=_LIB.build_closed
-_build.argtypes=[ptr,ptr,ptr,I,ptr,I,ptr,ptr,I,ptr,I,I,ptr,ptr,ptr,ptr,ptr,ptr]
+_build=_LIB.build_closed_v2
+_build.argtypes=[ptr,ptr,ptr,I,ptr,I,ptr,ptr,I,ptr,I,I,ptr,ptr,ptr,ptr,ptr,ptr,ptr]
 _build.restype=I
 _cint=ct.cast(mi.libcgto.int2e_sph,ptr)
 _maxsize=ct.CFUNCTYPE(ct.c_size_t,ptr,ptr,I,ptr,I,ptr,I,ptr)(
@@ -39,12 +39,28 @@ def compute(m,c,limit,outer=None):
     scratch=np.empty(ns*(ns+1)//2*(ng+2),np.int32)
     ap=np.zeros(length,np.float64)
     stats=np.zeros(4,np.int64)
+    pair_trace=ct.c_double()
     z=_build(_cint,ct.cast(opt,ptr),*args,loc.ctypes.data,ng,perm.ctypes.data,n,r,
              c.code.ctypes.data,scratch.ctypes.data,buf.ctypes.data,cache.ctypes.data,
-             ap.ctypes.data,stats.ctypes.data)
+             ap.ctypes.data,stats.ctypes.data,ct.byref(pair_trace))
     if z:raise ArithmeticError(f"quartet assembly error {z}")
+    if not 0<pair_trace.value<float("inf"):raise ArithmeticError("non-positive Coulomb trace")
     details=dict(zip(["calls","expanded","nonzero","buffer_elements"],map(int,stats)))
-    return ap,dict(details,map_bytes=int(ap.nbytes),cache_words=int(size))
+    return ap,dict(details,map_bytes=int(ap.nbytes),cache_words=int(size),pair_trace=pair_trace.value)
+
+def density_guard(residual,info,limit):
+    # Exact-symmetry, exact-arithmetic estimate at one fixed density.
+    n=len(residual)
+    err=float(np.max(np.abs(residual)))
+    norm=float(np.linalg.norm(residual))
+    scale=(1.-.5/n)*info["pair_trace"]
+    estimate=.5*scale*norm*norm
+    info["max_defect"]=max(err,info["max_defect"])
+    info["max_frobenius"]=max(norm,info.get("max_frobenius",0.))
+    info["fixed_density_energy_estimate"]=max(estimate,info.get("fixed_density_energy_estimate",0.))
+    info["fixed_density_fock_estimate"]=scale*info["max_frobenius"]
+    if not (err<=limit and estimate<=1e-11):
+        raise Reject(f"density outside invariant subspace: max {err:.3e}, estimated energy {estimate:.3e}")
 
 class Map:
     def __init__(self,m,g,limit=500_000_000,defect=2e-9,outer=None):
@@ -67,9 +83,7 @@ class Map:
         if self.outer is not None:
             P=self.outer.apply(P)
             x=c.reduce(P)
-        err=float(np.max(np.abs(P-dm)))
-        self.info["max_defect"]=max(err,self.info["max_defect"])
-        if not (err<=self.defect):raise Reject(f"density not invariant: {err:.3e}")
+        density_guard(P-dm,self.info,self.defect)
         result=c.lift(self.action(x))
         if self.outer is not None:result=self.outer.apply(result)
         self.info["updates"]+=1

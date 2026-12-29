@@ -6,6 +6,28 @@ ROOT=Path(__file__).resolve().parent
 KEYS=("rhf","corr","os","ss","total")
 PARTS=("AB","A","B")
 LIMIT=1e-10
+COUNTS={
+    # H order, G order, all quartets, H calls, G calls, r_H, r_G.
+    "methane":(8,24,11781,2229,1395,104,53),
+    "benzene":(8,24,692076,176492,61000,1074,392),
+    "ethane00":(4,12,1103355,305019,123414,2792,1044),
+    "ethane30":(2,6,1103355,552231,189348,5256,1783),
+}
+COUNTS["ethane60"]=COUNTS["ethane00"]
+COUNTS["rotated_benzene"]=COUNTS["benzene"]
+def check_counts(name,d):
+    if name not in COUNTS or "map" not in d:return False
+    h,g,allq,qh,qg,rh,rg=COUNTS[name]
+    group=d["group"];outer=d.get("outer")
+    if group["order"]!=h:return False
+    m=d["map"]
+    check((m["expanded"],m["dimension"])==(allq,rh),(name,"H size"))
+    if not outer:
+        check(m["calls"]==qh,(name,"H quartets"))
+        return False
+    check((outer["order"],m["calls"])==(g,qg),(name,"G quartets"))
+    if "dimension" in outer:check(outer["dimension"]==rg,(name,"G size"))
+    return True
 def check(ok,why):
     if not ok:raise ValueError(why)
 def close(a,b):
@@ -50,6 +72,11 @@ def verify_point(row):
     if "map" in d:
         m=d["map"];g=d["group"]
         check(m["max_defect"]<=2e-9 and m["updates"]>0,"projection residual")
+        tau=m["pair_trace"]
+        v=(1-.5/row["nao"])*tau*m["max_frobenius"]
+        check(tau>0 and close(m["fixed_density_fock_estimate"],v) and
+              close(m["fixed_density_energy_estimate"],.5*v*m["max_frobenius"]) and
+              m["fixed_density_energy_estimate"]<=1e-11,"energy screening")
         check(0<m["calls"]<=m["expanded"] and m["map_bytes"]==4*g["dimension"]*(1+g["dimension"]),"map")
         for item in d["choices"]:verify_group(item)
         if g.get("types"):
@@ -62,6 +89,11 @@ def verify_point(row):
             check(b["order"]==g["order"]*b["cosets"] and b["coordinate_defect"]<=4e-12,"outer group")
             if b.get("types"):check(b["score"][1]<g["score"][0],"strict decrease")
             if b["witness"]:check(g["order"]%b["witness"]["stabilizer"]==0,"witness")
+            if "compact" in m:
+                z=m["compact"];n=z["packed_dimension"]
+                check(n==b["dimension"] and z["packed_bytes"]==4*n*(n+1) and
+                      z["overlap_map_bytes"]==z["packed_bytes"]+m["map_bytes"] and
+                      max(z["projector_inf"],z["orth_inf"])<=2e-11,"sparse congruence")
     elif not row["fallback"]:
         check(row["method"] in ("native","old"),"unexpected solver")
     return int(row["fallback"] is not None)
@@ -83,25 +115,30 @@ def validations(file,data):
               max(data["limit_error"].values())<LIMIT,"operator smoke checks")
         for z in data["operators"]:
             check(z["columns"] in (0,z["dim"]) and z["random"]>=3 and z["max_error"]<=3e-11,"columns")
-    failures=[];worst=grad=0.
+            check(abs(z["pair_trace"]/z["native_trace"]-1)<=1e-11,"trace")
+    failures=[];worst=grad=0.;count_examples=set()
     for z in data["rows"]:
         ref=z["native"]
         verify_point(ref)
         passed=gates(ref,data["gtol"])
         ctrl=z.get("dense_control",{})
         if ctrl.get("random"):
-            check(ctrl["max_error"]<=3e-11 and abs(ctrl["dim"]-ctrl["outer"]["dimension"])<1e-8,
+            check(max(ctrl["max_error"],ctrl["compact_error"])<=3e-11 and abs(ctrl["dim"]-ctrl["outer"]["dimension"])<1e-8,
                   "all operations vs cosets")
             verify_group(ctrl["outer"])
         for p in z["tests"]:
             verify_point(p)
+            if check_counts(z["case"],p["detail"]):count_examples.add(z["case"])
+            if "map" in p["detail"]:
+                check(abs(p["detail"]["map"]["pair_trace"]/z["native_trace"]-1)<=1e-11,"full trace")
             e=errors(p,ref);check(e==p["error"],"unmatched validation")
             worst=max(worst,max(e.values()))
             passed=passed and gates(p,data["gtol"]) and not p["fallback"] and max(e.values())<=LIMIT
         grad=max(grad,max(p["residual"]["grad"] for p in [ref]+z["tests"]))
         check(bool(passed)==z["ok"],"incorrect quality flag")
         if not passed:failures.append(z["case"])
-    return f"{file}  {len(data['rows'])} cases  max error {worst:.4g}  max gradient {grad:.4g}  failed {failures}"
+    return (f"{file}  {len(data['rows'])} cases  max error {worst:.4g}  max gradient {grad:.4g}  "
+            f"matched full-group counts {len(count_examples)}  failed {failures}")
 
 def verify_triple(v,ref,gtol):
     for p in v["parts"].values():verify_point(p)
@@ -157,7 +194,9 @@ def report(file,data):
                         er=verify_triple(p,ref,cfg["gtol"])
                         check(p["ok"],"untolerated interaction error")
                         pp=list(p["parts"].values())
-                    else:er=point_error(p,case["ref"]);pp=[p]
+                    else:
+                        er=point_error(p,case["ref"]);pp=[p]
+                        check_counts(name,p["detail"])
                     worst[x]=max(worst[x],er)
                     fall[x]+=sum(z["fallback"] is not None for z in pp)
                     points[x].append(p)

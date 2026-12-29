@@ -5,7 +5,7 @@ import scipy,pyscf
 
 out=ROOT/"results"
 POSTFILES="energy.py frame.py sector.py hybrid.py kinetic.py rotations.py packed.py fold.c".split()
-SOURCES="quartets.c engine.py channels.py dense.py workflow.py build.py series.json shared.py".split()
+SOURCES="quartets.c engine.py channels.py dense.py compact.py workflow.py build.py series.json shared.py".split()
 def stamp():
     return dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds")
 

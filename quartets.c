@@ -51,10 +51,10 @@ static void contract(double *restrict A,const double *restrict I,
 
 /* CINT buffer ordering is i-fastest. Shell pair numbers are triangular.
    Enumerate the lexicographically greatest unordered pair-of-pairs per orbit. */
-EXPORT int build_closed(CInt eval, void *opt, int *atm, int natm, int *bas, int ns,
+EXPORT int build_closed_v2(CInt eval, void *opt, int *atm, int natm, int *bas, int ns,
                      double *env,const int *loc, int ng, const int *perm,
                      int n, int r, const int *code, int *scratch, double *buf,
-                     double *cache, double *A, Count *stats) {
+                     double *cache, double *A, Count *stats,double *pair_trace) {
     if(!eval || ng<1 || ng>48 || ns<1 || ns>512 || n<1 || n>2000 ||
        r<1 || r>30000 || loc[ns]!=n) return 1;
     const int nsp=ns*(ns+1)/2;
@@ -74,6 +74,7 @@ EXPORT int build_closed(CInt eval, void *opt, int *atm, int natm, int *bas, int 
         }
     }
     Count ncall=0, expanded=0, useful=0, entries=0;
+    double trace=0.;
     for(int a=0;a<nsp;a++) {
         const int *pi=images+a*ng;
         int skip=0;
@@ -100,10 +101,44 @@ EXPORT int build_closed(CInt eval, void *opt, int *atm, int natm, int *bas, int 
             entries+=((Count)ni)*nj*nk*nl;
             if(!eval(buf,0,sh,atm,natm,bas,ns,env,opt,cache))continue;
             useful++;
+            if(a==b){
+                double block=0.;
+                int stride=ni*nj;
+                for(int u=0;u<stride;u++)block+=buf[u*(1+stride)];
+                trace+=orbit*(1+(sh[0]!=sh[1]))*block;
+            }
             contract(A,buf,code,n,i0,j0,k0,l0,ni,nj,nk,nl,orbit,a==b);
         }
     }
     for(int i=0;i<r;i++) A[packed(i,i)]*=2.;
     stats[0]=ncall;stats[1]=expanded;stats[2]=useful;stats[3]=entries;
+    *pair_trace=trace;
     return expanded==((Count)nsp)*(nsp+1)/2 ? 0:4;
+}
+
+/* T is column-compressed. For A = U+U^t, compute each row of T^t U^t
+   in workspace of size n and add its contraction with T into the packed result.
+   U_{ab} = A_{ab} for a<b, U_{aa}=A_{aa}/2, U_{ab}=0 for a>b. */
+EXPORT int pack_project(int n,int r,const double *restrict ap,int nnz,
+                         const int *restrict offsets,const int *restrict rows,
+                         const double *restrict vals,double *restrict tmp,double *restrict out) {
+    if(r<1 || n<r || n>30000 || nnz<r || offsets[0]!=0 || offsets[r]!=nnz)return 1;
+    for(int u=0;u<r;u++)if(offsets[u]<0 || offsets[u]>=offsets[u+1])return 2;
+    for(int u=0;u<nnz;u++)if(rows[u]<0 || rows[u]>=n)return 3;
+    for(int p=0;p<r;p++){
+        for(int i=0;i<n;i++)tmp[i]=0;
+        for(int jj=offsets[p];jj<offsets[p+1];jj++){
+            int j=rows[jj];
+            double v=vals[jj];
+            const double *col=ap+j*(j+1)/2;
+            for(int i=0;i<j;i++)tmp[i]+=v*col[i];
+            tmp[j]+=0.5*v*col[j];
+        }
+        for(int q=0;q<r;q++){
+            double dot=0;
+            for(int kk=offsets[q];kk<offsets[q+1];kk++)dot+=tmp[rows[kk]]*vals[kk];
+            out[packed(p,q)]+=(p==q)?(2.*dot):dot;
+        }
+    }
+    return 0;
 }

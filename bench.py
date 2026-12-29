@@ -9,6 +9,7 @@ ARMS={
     "small":["native","full"],
     "routes":["atg","full","largest","order"],
     "strict":["native","canonical"],
+    "compact":["full","compact"],
 }
 def schedule(arms,ncycles):
     n=len(arms)

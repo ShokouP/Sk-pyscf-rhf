@@ -49,6 +49,7 @@ Check that the machine is free of competing work. Choose the same permitted logi
 python -B validate.py repeat_validation --core 4
 python -B bench.py repeat_main --panel main --cycles 2 --core 4
 python -B bench.py repeat_parts --panel parts --cycles 1 --core 4 --cases methane square benzene rotated_benzene ethane30 distorted_benzene
+python -B bench.py repeat_compact --panel compact --cycles 3 --core 4 --cases methane benzene rotated_benzene ethane00 ethane30 ethane60
 python -B interactions.py repeat_s66 --rounds 6 --core 4
 ```
 

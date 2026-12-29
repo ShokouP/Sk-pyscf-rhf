@@ -33,8 +33,11 @@ The first pair isolates the change to the post-HF step. Compare `canonical` to `
 | `order` | Same class of signed groups, largest order, no character table |
 | `size` | Same class, smallest symmetric dimension, no character table |
 | `largest` | Largest accepted rotation group, without the geometric score or character decomposition |
+| `compact` | Build on representatives as in `full` and restrict the packed operator to the full invariant density basis |
 
 The largest-group control can admit more groups than the integer character implementation. Compare the recorded routes and arithmetic work before attributing a speed difference. The score is for a four-leg projector, not a wall-clock predictor.
+
+Two extensions were specified before formal measurements. The `compact` panel compares `full` and `compact` over three mirrored cycles. Both methods build the same representative integral list. Their matrix storage and run times are reported separately, including construction of the coordinate transfer. The density guard also uses a trace-derived fixed-density estimate as given in R10 of [METHOD.md](METHOD.md). The estimate must stay below $10^{-11}$ Hartree in addition to the maximum-entry check. It is a screening rule under exact symmetry. It does not replace validation against independent SCF solutions.
 
 ## Inputs and timing
 
