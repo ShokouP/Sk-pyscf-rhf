@@ -1,0 +1,209 @@
+"""Audit recorded data with the Python standard library only, without SCF or an accelerator."""
+from pathlib import Path
+from statistics import median
+import argparse,csv,hashlib,json,math,sys
+ROOT=Path(__file__).resolve().parent
+KEYS=("rhf","corr","os","ss","total")
+PARTS=("AB","A","B")
+LIMIT=1e-10
+def check(ok,why):
+    if not ok:raise ValueError(why)
+def close(a,b):
+    return math.isclose(a,b,rel_tol=4e-14,abs_tol=2e-24)
+def sha(path):
+    x=path.read_bytes()
+    if path.suffix in (".py",".c",".json",".md"):x=x.replace(b"\r\n",b"\n")
+    return hashlib.sha256(x).hexdigest()
+def verify_meta(meta):
+    for file,h in meta["source"].items():
+        path=ROOT/file
+        if not path.exists() or sha(path)!=h:path=ROOT/"editions"/h/file
+        check(path.is_file() and sha(path)==h,("source mismatch",file,h))
+    check(meta["lib_threads"]==1 and len(meta["affinity"])==1 and meta["cuda"]=="-1","CPU execution")
+    check(all(x=="1" for k,x in meta["libraries"].items() if k.endswith("_NUM_THREADS")),"thread limits")
+def verify_group(g):
+    if not g or not g.get("types"):return
+    typ=g["types"]
+    check(all(type(d) is int and type(m) is int and min(d,m)>0 for d,m in typ),"multiplicities")
+    check(sum(n*(n+1)//2 for d,n in typ)==g["dimension"],"invariant dimension")
+    for label,exponent in (("score",10),("transposed",8)):
+        low=high=0
+        for d,n in typ:
+            x=(d**6*n**exponent)<<(7*52);l=0;r=1<<((x.bit_length()+6)//7)
+            while r-l>1:
+                k=(l+r)//2
+                if k**7<=x:l=k
+                else:r=k
+            low+=l;high+=l+int(x!=l**7)
+        check(g[label]==[low,high],"seventh-root interval")
+        check(close(g["atg" if label=="score" else "symmetric_budget"],low/2**52),"budget")
+    check(g["transposed"][1]<=g["score"][1] and g["cut"]<=g["symmetric_budget"]+1e-10,"cost bounds")
+
+def verify_point(row):
+    for k in KEYS:check(math.isfinite(row[k]),k)
+    check(abs(row["rhf"]+row["corr"]-row["total"])<=1e-12 and
+          abs(row["os"]+row["ss"]-row["corr"])<=1e-12,"energy decomposition")
+    check(row["wall"]>0 and row["hf_time"]>0 and row["post_time"]>=0 and
+          close(row["wall"],row["hf_time"]+row["post_time"]),"timing decomposition")
+    d=row["detail"]
+    check(d["cycles"]>0 and d["gap"]>0,"SCF")
+    if "map" in d:
+        m=d["map"];g=d["group"]
+        check(m["max_defect"]<=2e-9 and m["updates"]>0,"projection residual")
+        check(0<m["calls"]<=m["expanded"] and m["map_bytes"]==4*g["dimension"]*(1+g["dimension"]),"map")
+        for item in d["choices"]:verify_group(item)
+        if g.get("types"):
+            check(all(g["score"][0]<=x["score"][1] for x in d["choices"]),"choice")
+        f=d.get("frame")
+        if f:check(f["coordinate_shift"]<=2e-12,"frame residual")
+        b=d.get("outer")
+        if b:
+            verify_group(b)
+            check(b["order"]==g["order"]*b["cosets"] and b["coordinate_defect"]<=4e-12,"outer group")
+            if b.get("types"):check(b["score"][1]<g["score"][0],"strict decrease")
+            if b["witness"]:check(g["order"]%b["witness"]["stabilizer"]==0,"witness")
+    elif not row["fallback"]:
+        check(row["method"] in ("native","old"),"unexpected solver")
+    return int(row["fallback"] is not None)
+def errors(row,ref):
+    return {k:abs(row[k]-ref[k]) for k in KEYS}
+def point_error(row,ref):
+    verify_point(row)
+    e=errors(row,ref)
+    check(e==row["error"] and max(e.values())<=LIMIT,"reference errors")
+    return max(e.values())
+def gates(p,gtol):
+    r=p["residual"]
+    return r["grad"]<=gtol and max(r[k] for k in ("energy","count","orth"))<=LIMIT
+
+def validations(file,data):
+    verify_meta(data["meta"])
+    if "operators" in data:
+        check(max(data["swap"])<1e-13 and data["forced_limit"]["fallback"] and
+              max(data["limit_error"].values())<LIMIT,"operator smoke checks")
+        for z in data["operators"]:
+            check(z["columns"] in (0,z["dim"]) and z["random"]>=3 and z["max_error"]<=3e-11,"columns")
+    failures=[];worst=grad=0.
+    for z in data["rows"]:
+        ref=z["native"]
+        verify_point(ref)
+        passed=gates(ref,data["gtol"])
+        ctrl=z.get("dense_control",{})
+        if ctrl.get("random"):
+            check(ctrl["max_error"]<=3e-11 and abs(ctrl["dim"]-ctrl["outer"]["dimension"])<1e-8,
+                  "all operations vs cosets")
+            verify_group(ctrl["outer"])
+        for p in z["tests"]:
+            verify_point(p)
+            e=errors(p,ref);check(e==p["error"],"unmatched validation")
+            worst=max(worst,max(e.values()))
+            passed=passed and gates(p,data["gtol"]) and not p["fallback"] and max(e.values())<=LIMIT
+        grad=max(grad,max(p["residual"]["grad"] for p in [ref]+z["tests"]))
+        check(bool(passed)==z["ok"],"incorrect quality flag")
+        if not passed:failures.append(z["case"])
+    return f"{file}  {len(data['rows'])} cases  max error {worst:.4g}  max gradient {grad:.4g}  failed {failures}"
+
+def verify_triple(v,ref,gtol):
+    for p in v["parts"].values():verify_point(p)
+    pe={i:errors(v["parts"][i],ref["parts"][i]) for i in PARTS}
+    de=errors(v["delta"],ref["delta"])
+    ab,a,b=[v["parts"][k] for k in PARTS]
+    check({k:ab[k]-a[k]-b[k] for k in KEYS}==v["delta"],"frozen interaction")
+    check(all(close(sum(v["parts"][i][k] for i in PARTS),v[k]) for k in ("wall","hf_time"))
+          and v["dimer"]==ab["wall"],"three-job time")
+    e=max(max(de.values()),max(max(x.values()) for x in pe.values()))
+    check(pe==v["error"] and de==v["delta_error"] and e==v["max_error"],"three-job errors")
+    ok=e<=LIMIT and all(gates(x,gtol) for x in v["parts"].values() if "residual" in x)
+    check(ok==v["ok"],"quality flag")
+    return e
+
+def report(file,data):
+    for m in data["sessions"]:verify_meta(m)
+    master=data["sessions"][0]
+    for m in data["sessions"][1:]:
+        check(all(m[k]==x for k,x in master.items() if k!="start"),"platform changed")
+    cfg=data["config"]
+    triple="rounds" in cfg
+    summaries=[]
+    for name,case in data["cases"].items():
+        rounds=case["rounds"];warm=case["warm"]
+        if triple:
+            for w in warm:
+                for p in w["rows"]:verify_triple(p,w["rows"][0],cfg["gtol"])
+            if not rounds:
+                check(not cfg["rounds"] or not all(v["ok"] for v in warm[-1]["rows"]),"missing rounds")
+                continue
+        else:
+            check(case["ref"]=={k:warm[0]["rows"][0][k] for k in KEYS},"warm reference")
+            for w in warm:
+                for p in w["rows"]:point_error(p,w["rows"][0])
+        arms=rounds[0]["order"]
+        check(len(rounds)==(cfg["rounds"] if triple else cfg["cycles"]*len(arms)),"block count")
+        baseline="native" if "native" in arms else arms[0]
+        vals={x:[] for x in arms};worst={x:0. for x in arms}
+        fall={x:0 for x in arms};points={x:[] for x in arms}
+        for j,r in enumerate(rounds):
+            check(j==r["ordinal"] and sorted(r["order"])==sorted(arms),"block order")
+            check(list(dict.fromkeys(v["method"] for v in r["rows"]))==r["order"],"execution order")
+            for side in ("before","after"):
+                guard=r[side]
+                check(guard["free_MiB"]>=2300 and all(x[1]<=1450 for x in (guard["gpu"] or [])),"resource guard")
+            for x in arms:
+                subset=[p for p in r["rows"] if p["method"]==x]
+                check(len(subset)*len(arms)==len(r["rows"]),"unequal number of calls")
+                for p in subset:
+                    if triple:
+                        ref=next(z["rows"][0] for z in warm if z["session"]==r["session"])
+                        er=verify_triple(p,ref,cfg["gtol"])
+                        check(p["ok"],"untolerated interaction error")
+                        pp=list(p["parts"].values())
+                    else:er=point_error(p,case["ref"]);pp=[p]
+                    worst[x]=max(worst[x],er)
+                    fall[x]+=sum(z["fallback"] is not None for z in pp)
+                    points[x].append(p)
+                measures=["wall","hf_time"]+(["dimer"] if triple else ["post_time"])
+                vals[x].append({k:median(p[k] for p in subset) for k in measures})
+        for x in arms:
+            slots=[r["order"].index(x) for r in rounds]
+            check(len(set(slots.count(i) for i in range(len(arms))))==1,"unbalanced slots")
+            def t(y,k="wall"):return [p[k] for p in vals[y]]
+            a,b=t(baseline),t(x)
+            ratios=[i/j for i,j in zip(a,b)]
+            p=points[x][0];u=p["parts"]["AB"] if triple else p
+            d=u["detail"];op=d.get("map",{})
+            g=d.get("outer",d.get("group",{}))
+            summaries.append(dict(file=file,case=name,basis=u["basis"],n=u["nao"],arm=x,base=baseline,
+                pairs=len(a),calls=len(points[x]),hf_ms=median(t(x,"hf_time"))*1000,
+                post_ms=None if triple else median(t(x,"post_time"))*1000,
+                all_ms=median(b)*1000,dimer_ms=median(t(x,"dimer"))*1000 if triple else None,
+                speed=median(a)/median(b),hf_speed=median(t(baseline,"hf_time"))/median(t(x,"hf_time")),
+                wins=sum(y>1 for y in ratios),min_speed=min(ratios),max_speed=max(ratios),
+                max_err=worst[x],fallback=fall[x],group=g.get("order"),dim=g.get("dimension"),
+                map_dim=op.get("dimension"),shell_calls=op.get("calls"),all_shells=op.get("expanded"),
+                first_total=p["delta"]["total"] if triple else u["total"]))
+    return summaries
+
+def gather():
+    summaries=[];notes=[]
+    for path in sorted((ROOT/"results").glob("*.json")):
+        data=json.loads(path.read_text(encoding="utf-8"))
+        check("complete" in data,("unfinished",path.name))
+        if "meta" in data:notes.append(validations(path.stem,data))
+        else:summaries.extend(report(path.stem,data))
+    check(notes or summaries,"no results")
+    return summaries,notes
+
+def main():
+    p=argparse.ArgumentParser()
+    p.add_argument("--csv",action="store_true")
+    a=p.parse_args()
+    summaries,notes=gather()
+    if a.csv and summaries:
+        w=csv.DictWriter(sys.stdout,fieldnames=list(summaries[0]),lineterminator="\n")
+        w.writeheader();w.writerows(summaries)
+    else:
+        for s in notes:print(s)
+        for r in summaries:
+            print("{file} {case} {arm} {all_ms:.3f} ms {speed:.3f}x {wins}/{pairs} max {max_err:.3g}".format(**r))
+        print(len(summaries),"timing rows recomputed")
+if __name__=="__main__":main()
