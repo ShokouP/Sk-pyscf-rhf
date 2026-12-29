@@ -50,6 +50,8 @@ The method assumes a conventional real closed-shell solution. It can lose time o
 
 [A shell-query bound](SHELL-BOUND.md) characterizes the minimum number of whole shell blocks that a universal exact builder must read when it knows only the group, permutation symmetries and positive semidefiniteness. Gaussian recurrences, approximations and extra physical information fall outside this model.
 
+The proposed [one-pass compact builder](FUSED.md) applies a sparse change of coordinates to every emitted term. This removes the intermediate packed table during construction. It can increase work per integral. The three-arm comparison and all-coefficient checks are specified separately.
+
 [Hand counts](COUNTS.md) give 692,076 permutationally unique shell quartets for benzene/cc-pVDZ, 176,492 under the signed subgroup and 61,000 under the full group. The invariant symmetric density dimension drops from 1,074 to 392. An experimental `--method compact` arm changes the stored operator by a sparse congruence and targets a final matrix size of 616,224 bytes in this example. These counts are conditional on the accepted group and are separate from runtime measurements. See [R9 and R10](METHOD.md) for the storage construction and a trace-based estimate of the effect of projection at a fixed density.
 
 ## 中文入口

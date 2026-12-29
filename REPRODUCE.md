@@ -86,3 +86,13 @@ python -B fragment_measure.py repeat_partial --core 4
 ```
 
 `fragment.py` returns the selected frame, atom permutation tables and predicted counts under `detail.fragment` when successful. The value -1 means the corresponding atom has no image. A selection failure is recorded under `fragment_fallback`. It triggers the conventional full-molecule route with ordinary correlation. The energy comparison never uses an isolated-fragment approximation. The partial timing driver tests arbitrary, non-projected densities against PySCF on original axes. The standard-library audit uses [a cycle calculation](count_certificate.py) to verify the recorded counts without calling the integral library.
+
+### Directly compact assembly
+
+See the [one-pass protocol](FUSED.md). For this comparison, use the three-arm driver below in place of the original two-arm `repeat_compact` command. It includes all the same molecules, all six orders of the three arms, and a separate entrywise check. The smaller table is built directly in the `fused` arm.
+
+```sh
+python -B build_fragment.py --fused
+python -B fused.py --example benzene --max-map-mb 1 --check --core 4
+python -B fused_measure.py repeat_fused --core 4
+```

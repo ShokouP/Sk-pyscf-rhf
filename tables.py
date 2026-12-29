@@ -34,7 +34,7 @@ def main():
     p.add_argument("--verify",default="validation")
     p.add_argument("--replace",default="clean_ethane")
     p.add_argument("--parts",default="signed_groups")
-    p.add_argument("--compact",default="compact")
+    p.add_argument("--compact",default="fused")
     p.add_argument("--s66",default="clean_s66")
     p.add_argument("--partial",default="partial")
     a=p.parse_args()
@@ -128,21 +128,31 @@ def main():
                       ratio(med(g),med(f)),f"{min(ratios):.3f}–{max(ratios):.3f}"])
     table(["Case",*methods,"Largest / full","Paired range"],lines)
     print("## Final table versus build memory\n")
-    print(f"[Compression timing](results/{a.compact}.json). Both routes assemble the same representative shell list. "
-          "Compact then transforms the operator to the full invariant symmetric space. Table sizes and transfer arrays are MB. "
-          "Overlap includes both tables during conversion only. It is **not peak process memory**. Times include all setup, SCF and correlation work.\n")
-    lines=[]
+    print(f"[Compression timing](results/{a.compact}.json). The three routes use the same representative shell list. "
+          "Compact transforms an existing H table. [Fused](FUSED.md) assembles the G table directly. Table sizes and transfer arrays are MB. "
+          "Overlap includes both tables during the two-stage conversion. The directly assembled table has the size in After. "
+          "These are **not peak process memory**. Times include all setup, SCF and correlation work.\n")
+    lines=[];timing=[]
     for name,b,z in summarize(data,a.compact):
         row=calls(b,"compact")[0]
         d=row["detail"].get("map",{})
         c=d.get("compact")
         if c:
+            fc=calls(b,"fused")[0]["detail"]["map"]["direct"]
+            checks=[w["congruence"] for w in b["warm"]]
             lines.append([name,d["dimension"],c["packed_dimension"],ms(d["map_bytes"]/1e6),
-                          ms(c["packed_bytes"]/1e6),ms(c["transfer_bytes"]/1e6),ms(c["overlap_map_bytes"]/1e6),
-                          ms(z["full"]["all_ms"]),ms(z["compact"]["all_ms"]),
-                          ratio(z["full"]["all_ms"],z["compact"]["all_ms"])])
-        else:lines.append([name,"—","—","—","—","—","—",ms(z["full"]["all_ms"]),ms(z["compact"]["all_ms"]),"fallback"])
-    table(["Case","H dim","G dim","Before","After","Transfer","Overlap","Full","Compact","Ratio"],lines)
+                          ms(c["packed_bytes"]/1e6),ms(fc["transfer_bytes"]/1e6),ms(c["overlap_map_bytes"]/1e6),
+                          checks[0]["terms"],f'{max(w["matrix_error"] for w in checks):.3g}'])
+            full,two,one=[z[k]["all_ms"] for k in ("full","compact","fused")]
+            speed=[i/j for i,j in zip(slots(b,"full","wall"),slots(b,"fused","wall"))]
+            timing.append([name,ms(full),ms(two),ms(one),ratio(full,two),ratio(full,one),ratio(two,one),
+                           f"{min(speed):.3f}–{max(speed):.3f}",f'{max(q["max_err"] for q in z.values()):.3g}'])
+        else:raise ValueError("missing compressed operator")
+    table(["Case","H dim","G dim","Before","After","Transfer","Overlap","Entries checked","Max Δ"],lines)
+    table(["Case","Full","Compact","Fused","Full / compact","Full / fused","Compact / fused","Full / fused range","Max error"],timing)
+    print("Every entry of the directly assembled table was checked against a separate two-stage congruence. "
+          "At a cap equal to the G table size the H allocator declined all six examples. "
+          "The timed calls used the ordinary 500 MB table limit for every arm.\n")
     print("## S66 energy differences\n")
     print(f"[Frozen-monomer records](results/{a.s66}.json). Each total time is the sum of three fresh jobs per invocation. "
           "The two monomers are computed in their own bases. Interaction energies are in millihartree and omit counterpoise. "

@@ -77,7 +77,14 @@ def verify_point(row):
         check(tau>0 and close(m["fixed_density_fock_estimate"],v) and
               close(m["fixed_density_energy_estimate"],.5*v*m["max_frobenius"]) and
               m["fixed_density_energy_estimate"]<=1e-11,"energy screening")
-        check(0<m["calls"]<=m["expanded"] and m["map_bytes"]==4*g["dimension"]*(1+g["dimension"]),"map")
+        size=m.get("direct",{}).get("packed_dimension",g["dimension"])
+        check(0<m["calls"]<=m["expanded"] and m["map_bytes"]==4*size*(1+size),"map")
+        if "direct" in m:
+            z=m["direct"]
+            check(row["method"]=="fused" and size==d["outer"]["dimension"] and size<g["dimension"]
+                  and z["avoided_bytes"]==4*g["dimension"]*(1+g["dimension"])
+                  and z["packed_bytes"]==m["map_bytes"] and z["transfer_bytes"]>0
+                  and max(z["projector_inf"],z["orth_inf"])<=2e-11,"direct scatter")
         for item in d["choices"]:verify_group(item)
         if g.get("types"):
             check(all(g["score"][0]<=x["score"][1] for x in d["choices"]),"choice")
@@ -119,6 +126,18 @@ def verify_partial(w,gtol):
     check(w["ok"] and all(gates(p,gtol) and not p.get("fragment_fallback") and not p["fallback"]
                          for p in w["rows"]),"partial validation")
     return t["selection"]
+
+def verify_fused(w,gtol):
+    c=w["congruence"]
+    n=c["dimension"]
+    check(c["denied"]=="packed map exceeds byte budget" and c["terms"]==n*(n+1)//2
+          and c["cap"]==c["terms"]*8 and c["transfer_error"]<=1e-13 and c["matrix_error"]<=3e-11
+          and abs(c["trace"]/c["reference_trace"]-1)<=1e-11,"one-pass cross-check")
+    check(w["ok"] and all(gates(p,gtol) and not p["fallback"] for p in w["rows"]),"one-pass quality")
+    a,b,d=[p["detail"]["map"] for p in w["rows"][1:]]
+    check(a["calls"]==b["calls"]==d["calls"] and
+          a["map_bytes"]==b["map_bytes"]==d["direct"]["avoided_bytes"] and
+          d["map_bytes"]==c["cap"]==b["compact"]["packed_bytes"],"same operator sizes")
 
 def verify_partial_arm(p,selection):
     check(not p.get("fragment_fallback") and p["fallback"] is None,"partial timed fallback")
@@ -202,6 +221,7 @@ def report(file,data):
         else:
             check(case["ref"]=={k:warm[0]["rows"][0][k] for k in KEYS},"warm reference")
             for w in warm:
+                if cfg.get("panel")=="fused":verify_fused(w,cfg["gtol"])
                 if partial:
                     selection=verify_partial(w,cfg["gtol"])
                     for p in w["rows"]:verify_partial_arm(p,selection)
@@ -217,7 +237,7 @@ def report(file,data):
             for side in ("before","after"):
                 guard=r[side]
                 check(guard["free_MiB"]>=2300 and all(x[1]<=1450 for x in (guard["gpu"] or [])),"resource guard")
-                if file in ("clean_ethane","clean_s66","signed_groups","compact","partial"):
+                if file in ("clean_ethane","clean_s66","signed_groups","compact","partial","fused"):
                     check(guard.get("strict"),"missing stricter host check in archived record")
             for x in arms:
                 subset=[p for p in r["rows"] if p["method"]==x]
@@ -232,6 +252,10 @@ def report(file,data):
                         er=point_error(p,case["ref"]);pp=[p]
                         check_counts(name,p["detail"])
                         if partial:verify_partial_arm(p,warm[0]["arbitrary"]["selection"])
+                        if cfg.get("panel")=="fused":
+                            op=p["detail"]["map"]
+                            check((x=="fused")==("direct" in op) and (x=="compact")==("compact" in op)
+                                  and p["fallback"] is None,"unmatched compact arms")
                     worst[x]=max(worst[x],er)
                     fall[x]+=sum(z["fallback"] is not None or bool(z.get("fragment_fallback")) for z in pp)
                     points[x].append(p)
