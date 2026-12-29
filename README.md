@@ -46,6 +46,8 @@ The method assumes a conventional real closed-shell solution. It can lose time o
 
 ## Work and storage predictions
 
+**Follow-up in progress.** [Partial shell reuse](FRAGMENTS.md) searches for congruent quartets even when the molecular density lacks symmetry. It retains every symmetric density coordinate and the original nuclear potential. The [selection](fragment.py) and [separate count](count_certificate.py) use two combinatorial formulas. This is an experimental path whose acceptance requires numerical checks and matched timings. The [timing history](TIMING-HISTORY.md) describes records excluded from the performance comparison.
+
 [A shell-query bound](SHELL-BOUND.md) characterizes the minimum number of whole shell blocks that a universal exact builder must read when it knows only the group, permutation symmetries and positive semidefiniteness. Gaussian recurrences, approximations and extra physical information fall outside this model.
 
 [Hand counts](COUNTS.md) give 692,076 permutationally unique shell quartets for benzene/cc-pVDZ, 176,492 under the signed subgroup and 61,000 under the full group. The invariant symmetric density dimension drops from 1,074 to 392. An experimental `--method compact` arm changes the stored operator by a sparse congruence and targets a final matrix size of 616,224 bytes in this example. These counts are conditional on the accepted group and are separate from runtime measurements. See [R9 and R10](METHOD.md) for the storage construction and a trace-based estimate of the effect of projection at a fixed density.

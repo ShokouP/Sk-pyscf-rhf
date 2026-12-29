@@ -16,10 +16,13 @@ def slots(block,arm,k):
     return [med(x[k] for x in r["rows"] if x["method"]==arm) for r in block["rounds"]]
 def ms(x):return f"{x:.3f}"
 def ratio(a,b):return f"{a/b:.3f}×"
-def summarize(data,file):
+def summarize(data,file,replace=None):
     batch=read(file)
+    other=read(replace)["cases"] if replace else {}
     for name,b in batch["cases"].items():
-        rr={t["arm"]:t for t in data if t["file"]==file and t["case"]==name}
+        key=file
+        if name in other:b=other[name];key=replace
+        rr={t["arm"]:t for t in data if t["file"]==key and t["case"]==name and t["status"]=="measured"}
         if rr:yield name,b,rr
 def solver(p):
     d=p["detail"]
@@ -29,9 +32,11 @@ def main():
     p=argparse.ArgumentParser()
     p.add_argument("--main",default="main")
     p.add_argument("--verify",default="validation")
-    p.add_argument("--parts",default="parts")
+    p.add_argument("--replace",default="clean_ethane")
+    p.add_argument("--parts",default="signed_groups")
     p.add_argument("--compact",default="compact")
-    p.add_argument("--s66",default="s66")
+    p.add_argument("--s66",default="clean_s66")
+    p.add_argument("--partial",default="partial")
     a=p.parse_args()
     data,notes=gather()
     x=read(a.main)
@@ -43,12 +48,16 @@ def main():
           f"RHF convergence settings were $10^{{-12}}$ Hartree and a gradient parameter of {x['config']['gtol']:.1e}. "
           "The energy tolerance is $10^{-10}$ Hartree for each component. No serial or parallel comparison to other software is implied.\n")
     print("## End to end\n")
-    print(f"[Raw records](results/{a.main}.json). The four columns vary the two-electron operator in RHF and the post-RHF implementation independently. "
+    print(f"[First seven cases](results/{a.main}.json) and [three repeated ethane cases](results/{a.replace}.json). The four columns vary the two-electron operator in RHF and the post-RHF implementation independently. "
           "The final two timing columns use the adaptive correlation step. The first and third use the same direct correlation algorithm. "
           "The speed ratio divides the native median by the full median. Wins compare the two slot times within each matched round. "
           "DZ and TZ denote cc-pVDZ and cc-pVTZ respectively.\n")
     lines=[];rhf=[];evidence=[];tally=[];maxerr={k:0 for k in KEYS};falls=0
-    for name,b,z in summarize(data,a.main):
+    replace=read(a.replace)
+    check(set(replace["cases"])=={"ethane00","ethane30","ethane60"},"replacement coverage")
+    check(all(x["sessions"][0][s]==replace["sessions"][0][s] for s in ("cpu","numpy","scipy","pyscf","affinity","libraries","binaries")),"different host or binaries")
+    check(x["config"]["gtol"]==replace["config"]["gtol"],"inconsistent tolerance")
+    for name,b,z in summarize(data,a.main,a.replace):
         u,v,h,f=[z[k] for k in ("native","old","canonical","full")]
         a1=calls(b,"native")[0]
         f1=calls(b,"full")[0]
@@ -146,9 +155,39 @@ def main():
                      ms(n["all_ms"]),ms(f["all_ms"]),ratio(n["all_ms"],f["all_ms"]),
                      f"{f['wins']}/{f['pairs']}",f'{max(n["max_err"],f["max_err"]):.3g}'])
     table(["Case","Dimer AO","Native mHa","Full mHa","Native ms","Full ms","Ratio","Wins","Error"],lines)
+    print("## Partial matches without density symmetry\n")
+    print(f"[Four matched orders](results/{a.partial}.json) for a follow-up to the displaced-H case. "
+          "All four methods use the direct correlation algorithm. Plain builds a full pair table in the input frame. "
+          "Aligned pays for the same search and reorientation as Partial but computes every block. "
+          "The aligned / partial ratio isolates the gain from reusing integrals, including the cost of scattering images. "
+          "A ratio below one is a slowdown. The [derivation](FRAGMENTS.md) gives two counts based solely on atom matches. "
+          "The stored map still covers all symmetric densities.\n")
+    lines=[];checks=[]
+    for name,b,z in summarize(data,a.partial):
+        w=b["warm"]
+        sample=w[0]["arbitrary"]
+        m=sample["info"]
+        t={x:y["all_ms"] for x,y in z.items()}
+        times=["native","plain_direct","aligned","partial"]
+        pairs=[i/j for i,j in zip(slots(b,"aligned","wall"),slots(b,"partial","wall"))]
+        lines.append([name,m["expanded"],m["calls"],*[ms(t[x]) for x in times],
+                      ratio(t["native"],t["partial"]),ratio(t["plain_direct"],t["partial"]),
+                      ratio(t["aligned"],t["partial"]),f"{min(pairs):.3f}–{max(pairs):.3f}"])
+        checks.append([name,m["dimension"],ms(m["map_bytes"]/1e6),
+                       f'{max(v["arbitrary"]["matrix_error"] for v in w):.3g}',
+                       f'{max(x["residual"]["grad"] for v in w for x in v["rows"]):.3g}',
+                       f'{max(x["max_err"] for x in z.values()):.3g}'])
+    table(["Case","Full list","Partial calls","Native","Plain","Aligned","Partial","Native / partial",
+           "Plain / partial","Aligned / partial","Paired range"],lines)
+    table(["Case","Dimension","Map MB","Matrix error","Gradient","Energy error"],checks)
+    neg=read(a.partial)["rejection"]
+    print(f'The matrix check used four arbitrary symmetric densities per warm-up. The negative control on tilted water '
+          f'fell back with the reason `{neg["row"]["fragment_fallback"]}`. Its largest energy difference was '
+          f'{max(neg["error"].values()):.3g} Hartree.\n')
     print("## Audit trail\n")
     for message in notes:print("- "+message)
-    for f in (a.main,a.parts,a.compact,a.s66):
+    print("The original three ethane measurements and the first five S66 measurements overlapped with an unrelated GPU process. They are marked exclude_overlap by the audit and are omitted throughout these tables. See [timing history](TIMING-HISTORY.md).\n")
+    for f in (a.main,a.replace,a.parts,a.compact,a.s66,a.partial):
         r=read(f)
         print(f'- [{f}](results/{f}.json) ran in {len(r["sessions"])} process session(s) with {len(r["interrupted"])} interrupted block(s) excluded by the resource rule.')
     print("\nAll figures below the level of the printed digits are available in the JSON files. Use \x60python -B audit.py --csv\x60 for the per-method values.")

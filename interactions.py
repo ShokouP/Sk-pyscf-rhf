@@ -13,6 +13,7 @@ def three(case,method,gtol,check=False):
     for tag,x in zip(PARTS,fragments(case)):
         if psutil.virtual_memory().available<2300*2**20:raise MemoryError("shared memory pressure")
         gc.collect()
+        before_job()
         args=(x,case["basis"],False,method)
         if check:
             row,state=calculate(*args,gtol=gtol,return_state=True)

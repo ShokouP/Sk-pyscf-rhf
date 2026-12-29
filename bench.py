@@ -26,6 +26,7 @@ def perform(name,bas,order,gtol,batch,ref):
         if psutil.virtual_memory().available<2300*2**20:raise MemoryError("shared memory pressure")
         gc.collect()
         for it in range(batch):
+            before_job()
             row=run(name,bas,method,gtol=gtol)
             if ref is None:
                 if method!="native":raise ValueError("missing reference")

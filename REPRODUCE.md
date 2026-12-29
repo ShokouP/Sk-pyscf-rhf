@@ -63,3 +63,26 @@ python -B audit.py --csv
 ```
 
 The scripts record numerical evidence, not a rigorous bound on floating-point error. [METHOD.md](METHOD.md) gives the derivation and limitations in Chinese. [NOTICE.md](NOTICE.md) describes source data and attribution.
+
+### Host isolation used for the replacement panels
+
+The [timing history](TIMING-HISTORY.md) explains the additional check. Ordinary one-molecule commands do not set process policy for the machine. For formal benchmarking reserve an idle host. The default benchmark code checks memory and common compute jobs. To enforce the stronger check, set `RHF_STRICT_HOST=1` in the child process environment. Set `RHF_RESIDENT_PIDS` to the comma-separated process IDs of confirmed idle Python services, if any, and `RHF_IDLE_CONTEXT_PIDS` to confirmed desktop or idle graphics context IDs, if any. The default for either list is empty. An unrelated worker must never be added just to bypass the check. Recheck the lists on a new session. The values are not stored in benchmark data.
+
+After building the two standard kernels, the replacement for the last three main inputs uses the following additional specification. For a new independent reproduction it is sufficient to do the ten inputs as a single clean panel.
+
+```sh
+python -B bench.py repeat_ethane --panel main --cycles 2 --core 4 --cases ethane00 ethane30 ethane60
+```
+
+### Partial shell reuse
+
+For the optional [partial-match experiment](FRAGMENTS.md) build one additional C library. This arm keeps the whole density, even in a partially matched frame.
+
+```sh
+python -B build_fragment.py
+python -B fragment.py --example distorted_benzene --check --core 4
+python -B fragment.py --xyz water.xyz --basis cc-pvdz --check --core 4
+python -B fragment_measure.py repeat_partial --core 4
+```
+
+`fragment.py` returns the selected frame, atom permutation tables and predicted counts under `detail.fragment` when successful. The value -1 means the corresponding atom has no image. A selection failure is recorded under `fragment_fallback`. It triggers the conventional full-molecule route with ordinary correlation. The energy comparison never uses an isolated-fragment approximation. The partial timing driver tests arbitrary, non-projected densities against PySCF on original axes. The standard-library audit uses [a cycle calculation](count_certificate.py) to verify the recorded counts without calling the integral library.

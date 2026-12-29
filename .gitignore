@@ -7,7 +7,7 @@ __pycache__/
 *.lib
 *.o
 *.obj
-*.ch[k]
+*.chk
 *.h5
 *.zip
 .env

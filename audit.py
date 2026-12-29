@@ -108,6 +108,28 @@ def gates(p,gtol):
     r=p["residual"]
     return r["grad"]<=gtol and max(r[k] for k in ("energy","count","orth"))<=LIMIT
 
+def verify_partial(w,gtol):
+    from count_certificate import certify
+    t=w["arbitrary"]
+    calls,expanded=certify(t["selection"])
+    m=t["info"]
+    check(0<calls<expanded and (m["calls"],m["expanded"])==(calls,expanded),"partial class coverage")
+    check(t["raw_samples"]==4 and m["updates"]==4 and 0<=t["matrix_error"]<=3e-11,"arbitrary densities")
+    check(t["trace"]>0 and abs(m["pair_trace"]/t["trace"]-1)<=1e-11,"unprojected trace")
+    check(w["ok"] and all(gates(p,gtol) and not p.get("fragment_fallback") and not p["fallback"]
+                         for p in w["rows"]),"partial validation")
+    return t["selection"]
+
+def verify_partial_arm(p,selection):
+    check(not p.get("fragment_fallback") and p["fallback"] is None,"partial timed fallback")
+    if p["method"]=="native":return
+    d=p["detail"];m=d["map"]
+    check(m["dimension"]==p["nao"]*(p["nao"]+1)//2,"full pair dimension")
+    if p["method"]!="plain_direct":
+        check(d["fragment"]==selection,"frame changed")
+    expected=selection["calls"] if p["method"]=="partial" else m["expanded"]
+    check(m["calls"]==expected,"frame control")
+
 def validations(file,data):
     verify_meta(data["meta"])
     if "operators" in data:
@@ -161,6 +183,13 @@ def report(file,data):
         check(all(m[k]==x for k,x in master.items() if k!="start"),"platform changed")
     cfg=data["config"]
     triple="rounds" in cfg
+    partial="rejection" in data
+    if partial:
+        r=data["rejection"]
+        verify_point(r["ref"]);verify_point(r["row"])
+        check(r["case"]=="tilted" and r["row"].get("fragment_fallback")
+              and errors(r["row"],r["ref"])==r["error"] and max(r["error"].values())<=LIMIT,
+              "partial negative control")
     summaries=[]
     for name,case in data["cases"].items():
         rounds=case["rounds"];warm=case["warm"]
@@ -173,6 +202,9 @@ def report(file,data):
         else:
             check(case["ref"]=={k:warm[0]["rows"][0][k] for k in KEYS},"warm reference")
             for w in warm:
+                if partial:
+                    selection=verify_partial(w,cfg["gtol"])
+                    for p in w["rows"]:verify_partial_arm(p,selection)
                 for p in w["rows"]:point_error(p,w["rows"][0])
         arms=rounds[0]["order"]
         check(len(rounds)==(cfg["rounds"] if triple else cfg["cycles"]*len(arms)),"block count")
@@ -185,6 +217,8 @@ def report(file,data):
             for side in ("before","after"):
                 guard=r[side]
                 check(guard["free_MiB"]>=2300 and all(x[1]<=1450 for x in (guard["gpu"] or [])),"resource guard")
+                if file in ("clean_ethane","clean_s66","signed_groups","compact","partial"):
+                    check(guard.get("strict"),"missing stricter host check in archived record")
             for x in arms:
                 subset=[p for p in r["rows"] if p["method"]==x]
                 check(len(subset)*len(arms)==len(r["rows"]),"unequal number of calls")
@@ -197,8 +231,9 @@ def report(file,data):
                     else:
                         er=point_error(p,case["ref"]);pp=[p]
                         check_counts(name,p["detail"])
+                        if partial:verify_partial_arm(p,warm[0]["arbitrary"]["selection"])
                     worst[x]=max(worst[x],er)
-                    fall[x]+=sum(z["fallback"] is not None for z in pp)
+                    fall[x]+=sum(z["fallback"] is not None or bool(z.get("fragment_fallback")) for z in pp)
                     points[x].append(p)
                 measures=["wall","hf_time"]+(["dimer"] if triple else ["post_time"])
                 vals[x].append({k:median(p[k] for p in subset) for k in measures})
@@ -211,7 +246,9 @@ def report(file,data):
             p=points[x][0];u=p["parts"]["AB"] if triple else p
             d=u["detail"];op=d.get("map",{})
             g=d.get("outer",d.get("group",{}))
-            summaries.append(dict(file=file,case=name,basis=u["basis"],n=u["nao"],arm=x,base=baseline,
+            qualified=(file=="main" and name.startswith("ethane")) or file=="s66"
+            summaries.append(dict(file=file,case=name,status="exclude_overlap" if qualified else "measured",
+                basis=u["basis"],n=u["nao"],arm=x,base=baseline,
                 pairs=len(a),calls=len(points[x]),hf_ms=median(t(x,"hf_time"))*1000,
                 post_ms=None if triple else median(t(x,"post_time"))*1000,
                 all_ms=median(b)*1000,dimer_ms=median(t(x,"dimer"))*1000 if triple else None,
@@ -243,6 +280,6 @@ def main():
     else:
         for s in notes:print(s)
         for r in summaries:
-            print("{file} {case} {arm} {all_ms:.3f} ms {speed:.3f}x {wins}/{pairs} max {max_err:.3g}".format(**r))
+            print("{file} {case} {arm} {all_ms:.3f} ms {speed:.3f}x {wins}/{pairs} max {max_err:.3g} {status}".format(**r))
         print(len(summaries),"timing rows recomputed")
 if __name__=="__main__":main()
