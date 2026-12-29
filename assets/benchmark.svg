@@ -1,0 +1,66 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1280" height="670" viewBox="0 0 1280 670" role="img" aria-labelledby="title desc">
+  <title id="title">Sk-pyscf-rhf · end-to-end RHF and DF-MP2 benchmark</title>
+  <desc id="desc">Seven single-point inputs. Summing median wall times on one CPU thread gives 10.386 s for PySCF and 2.985 s for the full implementation. The ratio is 3.48. Individual speedups range from 1.15 for water to 10.04 for benzene. Displacing one hydrogen on benzene gives 1.56.</desc>
+  <rect width="1280" height="670" fill="#0a1828"/>
+  <g font-family="Arial, sans-serif">
+    <g fill="none" stroke="#65e4c4" stroke-width="3" stroke-linejoin="round">
+      <path d="M73 31 L94 43 L94 67 L73 79 L52 67 L52 43 Z"/>
+      <circle cx="73" cy="55" r="12"/>
+    </g>
+    <text x="112" y="65" font-weight="bold" font-size="29" fill="#f1f7ff">Sk-pyscf-rhf</text>
+    <text x="1226" y="63" font-size="23" text-anchor="end" fill="#b1c6d9">PySCF 2.15.1   /   FP64   /   One CPU thread</text>
+    <path d="M52 99 H1228 M52 593 H1228 M429 136 V556" stroke="#31465b" stroke-width="2" fill="none"/>
+    <text x="50" y="158" font-size="25" font-weight="bold" fill="#ecf5ff">RHF + DF-MP2</text>
+    <text x="43" y="290" font-size="115" font-weight="bold" fill="#65e4c4">3.48×</text>
+    <text x="52" y="340" font-size="28" font-weight="bold" fill="#ecf5ff">10.386 s → 2.985 s</text>
+    <text x="52" y="381" font-size="23" fill="#b1c6d9">Sum of seven case medians</text>
+    <path d="M52 416 H370" stroke="#31465b" stroke-width="2"/>
+    <text x="52" y="473" fill="#ecf5ff" font-size="40" font-weight="bold">3.13×</text>
+    <text x="52" y="516" fill="#b1c6d9" font-size="23">Changing only RHF, with</text>
+    <text x="52" y="547" fill="#b1c6d9" font-size="23">the PySCF MP2 step fixed</text>
+    <text x="474" y="158" font-size="25" font-weight="bold" fill="#ecf5ff">End-to-end speedup</text>
+    <text x="1226" y="158" font-size="22" text-anchor="end" fill="#b1c6d9">PySCF time / full time</text>
+    <path d="M706 187 V576 M906 187 V576 M1106 187 V576" stroke="#2a4057" stroke-width="2" fill="none"/>
+  </g>
+  <g font-family="Arial, sans-serif" font-size="23">
+    <g transform="translate(0 216)">
+      <text x="474" y="8" fill="#65e4c4">Benzene</text>
+      <rect x="706" y="-10" width="401.49" height="20" rx="4" fill="#65e4c4"/>
+      <text x="1226" y="8" text-anchor="end" font-weight="bold" fill="#65e4c4">10.04×</text>
+    </g>
+    <g transform="translate(0 272)">
+      <text x="474" y="8" fill="#f0f5fb">Flat C4H8 ring</text>
+      <rect x="706" y="-10" width="382.52" height="20" rx="4" fill="#8bbbe5"/>
+      <text x="1226" y="8" text-anchor="end" font-weight="bold" fill="#8bbbe5">9.56×</text>
+    </g>
+    <g transform="translate(0 328)">
+      <text x="474" y="8" fill="#f0f5fb">Rotated benzene</text>
+      <rect x="706" y="-10" width="327.98" height="20" rx="4" fill="#8bbbe5"/>
+      <text x="1226" y="8" text-anchor="end" font-weight="bold" fill="#8bbbe5">8.20×</text>
+    </g>
+    <g transform="translate(0 384)">
+      <text x="474" y="8" fill="#f0f5fb">Ethylene</text>
+      <rect x="706" y="-10" width="296.66" height="20" rx="4" fill="#8bbbe5"/>
+      <text x="1226" y="8" text-anchor="end" font-weight="bold" fill="#8bbbe5">7.42×</text>
+    </g>
+    <g transform="translate(0 440)">
+      <text x="474" y="8" fill="#ffb470">Benzene, H shifted</text>
+      <rect x="706" y="-10" width="62.47" height="20" rx="4" fill="#ffb470"/>
+      <text x="1226" y="8" text-anchor="end" font-weight="bold" fill="#ffb470">1.56×</text>
+    </g>
+    <g transform="translate(0 496)">
+      <text x="474" y="8" fill="#f0f5fb">Methane</text>
+      <rect x="706" y="-10" width="54.19" height="20" rx="4" fill="#8bbbe5"/>
+      <text x="1226" y="8" text-anchor="end" font-weight="bold" fill="#8bbbe5">1.35×</text>
+    </g>
+    <g transform="translate(0 552)">
+      <text x="474" y="8" fill="#f0f5fb">Water</text>
+      <rect x="706" y="-10" width="45.82" height="20" rx="4" fill="#8bbbe5"/>
+      <text x="1226" y="8" text-anchor="end" font-weight="bold" fill="#8bbbe5">1.15×</text>
+    </g>
+  </g>
+  <g font-family="Arial, sans-serif" font-size="21">
+    <text x="52" y="640" fill="#b1c6d9">Intel Core Ultra 9 275HX   /   8 paired rounds per input</text>
+    <text x="1226" y="640" text-anchor="end" fill="#65e4c4">github.com/ShokouP/Sk-pyscf-rhf</text>
+  </g>
+</svg>
